@@ -259,10 +259,29 @@ function receivingBatchDate(){
  if(Number.isNaN(d.getTime()))return 'unknown-date';
  return [String(d.getDate()).padStart(2,'0'),String(d.getMonth()+1).padStart(2,'0'),d.getFullYear()].join('-');
 }
-function sessionFilename(){
- // Keep the original stable batch ID in the filename for uniqueness and retry safety.
- return 'receiving-'+receivingBatchDate()+'-'+String(state.batch.id).replace(/[^a-zA-Z0-9_-]/g,'')+'.zip';
+// Visible sequential batch numbers are local to this browser and day.
+// The original random batch ID remains unchanged for server-side idempotency and authorization.
+const RECEIVING_SEQUENCE_KEY='parcel_receiving_daily_sequences_v1';
+function receivingDayKey(iso){
+ const d=new Date(iso);if(Number.isNaN(d.getTime()))return 'unknown';
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }
+function ensureReceivingSequence(){
+ if(Number.isSafeInteger(state.batch.displaySequence)&&state.batch.displaySequence>0)return state.batch.displaySequence;
+ const day=receivingDayKey(state.batch.startedAt);
+ let counters={};try{counters=JSON.parse(localStorage.getItem(RECEIVING_SEQUENCE_KEY)||'{}')||{}}catch{}
+ const archivedMax=(state.archives||[]).filter(a=>receivingDayKey(a.startedAt)===day).reduce((max,a)=>Math.max(max,Number(a.displaySequence)||0),0);
+ const next=Math.max(Number(counters[day])||0,archivedMax)+1;
+ state.batch.displaySequence=next;counters[day]=next;
+ try{localStorage.setItem(RECEIVING_SEQUENCE_KEY,JSON.stringify(counters));localStorage.setItem(key,JSON.stringify(state))}catch{}
+ return next;
+}
+function receivingDisplaySequence(){return String(ensureReceivingSequence()).padStart(3,'0')}
+function sessionFilename(){
+ // Stable within this batch, including upload retries; internal batch ID is preserved separately.
+ return 'receiving-'+receivingBatchDate()+'-'+receivingDisplaySequence()+'.zip';
+}
+ensureReceivingSequence();
 let scanner=null,scanActive=false,db=null;
 function notify(s){$('toast').textContent=s;$('toast').classList.remove('hide');setTimeout(()=>$('toast').classList.add('hide'),3300)}function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function persist(){try{localStorage.setItem(key,JSON.stringify(state))}catch(e){notify('Storage full: export a backup')}}function changeLanguage(l){lang=l;localStorage.setItem('work_toolkit_language',l);$('lang').value=l;document.documentElement.lang=l==='zh'?'zh-TW':l;document.title=dict[l].title;document.querySelectorAll('[data-i]').forEach(e=>e.textContent=dict[l][e.dataset.i]);if(catalogReady)$('productListStatus').textContent=listText('ready')(productCatalog.size);if(senderCatalog.length)$('senderListStatus').textContent=listText('senderReady')(senderCatalog.length);render()}
 function openDB(){return new Promise((resolve,reject)=>{let req=indexedDB.open('parcel_receiving_photos',1);req.onupgradeneeded=()=>req.result.createObjectStore('photos');req.onsuccess=()=>{db=req.result;resolve()};req.onerror=()=>reject(req.error)})}function putPhoto(id,blob){return new Promise((resolve,reject)=>{let tx=db.transaction('photos','readwrite');tx.objectStore('photos').put(blob,id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}function getPhoto(id){return new Promise((resolve,reject)=>{if(!id)return resolve(null);let tx=db.transaction('photos');let req=tx.objectStore('photos').get(id);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error)})}function clearPhotos(){return new Promise(resolve=>{let tx=db.transaction('photos','readwrite');tx.objectStore('photos').clear();tx.oncomplete=resolve;tx.onerror=resolve})}async function showPreview(id,el){let b=await getPhoto(id);if(!b){$(el).classList.add('hide');return}let url=URL.createObjectURL(b);$(el).src=url;$(el).classList.remove('hide');$(el).onload=()=>setTimeout(()=>URL.revokeObjectURL(url),5000)}
@@ -351,7 +370,7 @@ function renderBatch(){
  if(!$('batchTitle'))return;
  const b=state.batch,locked=isBatchLocked();
  const pieces=state.boxes.reduce((a,x)=>a+x.products.reduce((sum,p)=>sum+(Number(p.qty)||0),0),0);
- $('batchTitle').textContent=tr('batchLabel')+' · '+receivingBatchDate();
+ $('batchTitle').textContent=tr('batchLabel')+' · '+receivingDisplaySequence();
  $('batchState').textContent=tr(locked?'batchLocked':'batchActive');
  $('batchStats').textContent=state.boxes.length+' '+tr('batchCount')+' · '+pieces+' '+tr('batchPieces');
  $('batchExportStatus').textContent=locked?'✓ '+tr('batchCloud'):tr('batchNoBackup');
