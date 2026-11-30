@@ -6,6 +6,7 @@
     <title>發貨分裝箱掃描工具</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- SheetJS (xlsx) 用於讀取與匯出 Excel -->
@@ -223,13 +224,21 @@ button.error,.btn.danger{background:#dc2626;color:white}
             <button id="export-cloud-btn" onclick="downloadAndUploadPackingData()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl text-sm font-bold shadow-sm transition flex items-center justify-center gap-2">
                 <i class="fa-solid fa-cloud-arrow-up"></i><span id="export-cloud-label">下載並上傳至雲端</span>
             </button>
-            <p id="export-cloud-hint" class="text-[11px] text-slate-500">下載相同的裝箱 Excel，並使用文件管理中心的已登入帳戶上傳至雲端（單檔上限 50 MB）。</p>
+            <p id="export-cloud-hint" class="text-[11px] text-slate-500">下載裝箱 Excel，完成人機驗證後上傳雲端（單檔上限 20 MB）。</p>
+            <div id="packing-cloud-verify" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-3">
+                <p id="packing-cloud-verify-hint" class="text-xs text-slate-600">Excel 已發起下載。請完成人機驗證，再確認上傳雲端。</p>
+                <div id="packing-turnstile"></div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="packing-cloud-confirm" type="button" onclick="confirmPackingCloudUpload()" class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-bold">確認上傳</button>
+                    <button type="button" onclick="cancelPackingCloudUpload()" class="bg-slate-200 rounded-lg px-4 py-2 text-sm font-bold">取消</button>
+                </div>
+            </div>
             <div id="export-cloud-status" class="hidden rounded-lg px-3 py-2 text-xs font-medium" role="status" aria-live="polite"></div>
             <div id="batch-lock-banner" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3 py-3 text-xs font-semibold"></div>
             <button id="clear-records-btn" onclick="clearAllData()" class="w-full bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2" disabled>
                 <i class="fa-solid fa-trash-can"></i><span id="clear-records-label">刪除全部記錄</span>
             </button>
-            <p id="clear-records-hint" class="text-[11px] text-slate-500">只有雲端上傳成功並鎖定後，才可刪除本批記錄。</p>
+            <p id="clear-records-hint" class="text-[11px] text-slate-500">刪除前會檢查下載及雲端備份狀態，並提醒確認。</p>
         </section>
 
     </main>
@@ -741,6 +750,7 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
                 if(!confirm(batchText('雲端已確認上傳成功。確定要刪除本批全部本機記錄？','Cloud upload is confirmed. Delete all local records for this batch?','Cloud-Upload bestätigt. Alle lokalen Daten dieses Vorgangs löschen?')))return;
             }
             if(!confirm(batchText('最後確認：刪除後無法在本工具恢復這批資料。確定刪除並開始新批次？','Final confirmation: deleted records cannot be restored in this tool. Delete and start a new batch?','Letzte Bestätigung: Daten können hier nicht wiederhergestellt werden. Löschen und neu beginnen?')))return;
+            cancelPackingCloudUpload();
             boxes=[{id:Date.now(),name:'BOX 001',weight:'',items:[]}];activeBoxIndex=0;
             batchMeta={id:(crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`),status:'editing'};
             persistBatch();syncInputsWithActiveBox();saveState();renderBoxes();
@@ -1150,10 +1160,10 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             catch(err){alert(err.message)}
         }
         const CLOUD_TEXT = {
-            zh:['下載並上傳至雲端','下載裝箱 Excel，並使用倉庫授權碼上傳至雲端（50 MB 上限）。','正在上傳至雲端…','本機下載已開始，雲端上傳成功。','本機下載已開始，但雲端上傳失敗：','請先在文件管理中心登入，再回到本頁重試。'],
-            'zh-CN':['下载并上传至云端','下载装箱 Excel，并使用仓库授权码上传至云端（50 MB 上限）。','正在上传至云端…','本地下载已开始，云端上传成功。','本地下载已开始，但云端上传失败：','请先在文件管理中心登录，再返回本页重试。'],
-            en:['Download & upload to cloud','Download the packing Excel and upload it using a warehouse access code (50 MB limit).','Uploading to cloud…','Local download started; cloud upload succeeded.','Local download started, but cloud upload failed: ','Sign in to File Center first, then return here and retry.'],
-            de:['Herunterladen & in Cloud hochladen','Pack-Excel herunterladen und mit Lager-Zugangscode hochladen (max. 50 MB).','Cloud-Upload läuft…','Lokaler Download gestartet; Cloud-Upload erfolgreich.','Lokaler Download gestartet, aber Cloud-Upload fehlgeschlagen: ','Bitte zuerst in der Dateiverwaltung anmelden und dann erneut versuchen.']
+            zh:['下載並上傳至雲端','先下載裝箱 Excel，完成人機驗證後上傳雲端（20 MB 上限）。','請完成人機驗證。','本機下載已發起，雲端上傳成功。'],
+            'zh-CN':['下载并上传至云端','先下载装箱 Excel，完成人机验证后上传云端（20 MB 上限）。','请完成人机验证。','本地下载已发起，云端上传成功。'],
+            en:['Download & upload to cloud','Download the packing Excel, then complete human verification to upload (20 MB limit).','Complete the human verification.','Local download started; cloud upload succeeded.'],
+            de:['Herunterladen & in Cloud hochladen','Pack-Excel herunterladen, Sicherheitsprüfung abschließen und hochladen (max. 20 MB).','Bitte Sicherheitsprüfung abschließen.','Download gestartet; Cloud-Upload erfolgreich.']
         };
         function updateCloudLabels(){
             const labels=CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh;
@@ -1169,91 +1179,71 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             el.classList.add(isError?'bg-red-50':'bg-emerald-50',isError?'text-red-700':'text-emerald-700');
             el.textContent=text;
         }
-        // A warehouse code is entered on demand and exchanged for a 30-minute
-        // upload-only token. Neither code nor token is persisted in browser storage.
-        const WAREHOUSE_ENDPOINT='https://arbkopmhwasqdcriuswz.supabase.co/functions/v1/toolkit-warehouse-upload';
-        const SUPABASE_PUBLIC_KEY='sb_publishable__z1c0Cct_1y0E-deI4yXtA_T2WM7-6u';
-        let warehouseToken='',warehouseExpiresAt=0;
-        let cloudUploadBusy=false;
-        async function warehouseRequest(body) {
-            const response=await fetch(WAREHOUSE_ENDPOINT,{
-                method:'POST',cache:'no-store',
-                headers:{'Content-Type':'application/json','apikey':SUPABASE_PUBLIC_KEY},
-                body:JSON.stringify(body)
-            });
-            let data;
-            try { data=await response.json(); } catch { throw new Error(`Upload service HTTP ${response.status}`); }
-            if (!response.ok || !data?.success) {
-                const err=new Error(`${data?.error||'Upload service failed'} (HTTP ${response.status})`);
-                err.status=response.status;throw err;
-            }
-            return data;
+        const PACKING_UPLOAD_ENDPOINT='https://arbkopmhwasqdcriuswz.supabase.co/functions/v1/upload-toolkit-file';
+        const PACKING_TURNSTILE_SITE_KEY='0x4AAAAAAGKRdcTMk3KV4fOr';
+        let packingWidgetId=null,packingPending=null,cloudUploadBusy=false;
+        function cancelPackingCloudUpload(){
+            if(cloudUploadBusy)return;
+            packingPending=null;
+            document.getElementById('packing-cloud-verify').classList.add('hidden');
+            if(window.turnstile&&packingWidgetId!==null)turnstile.reset(packingWidgetId);
         }
-        async function warehouseAuthorization(force=false) {
-            if(!force && warehouseToken && Date.now()/1000 < warehouseExpiresAt-30)return warehouseToken;
-            const code=prompt(batchText(
-                '請輸入倉庫上傳授權碼（不是管理員登入密碼）：',
-                'Enter the warehouse upload access code (not the administrator password):',
-                'Lager-Upload-Zugangscode eingeben (nicht das Admin-Passwort):'
-            ));
-            if(code===null)throw new Error(batchText('已取消上傳。','Upload cancelled.','Upload abgebrochen.'));
-            if(!code.trim())throw new Error(batchText('未輸入授權碼。','No access code entered.','Kein Zugangscode eingegeben.'));
-            const result=await warehouseRequest({action:'authorize',code:code.trim()});
-            warehouseToken=result.token;warehouseExpiresAt=result.expiresAt;
-            return warehouseToken;
-        }
-        async function packingSha256(blob) {
-            const bytes=await blob.arrayBuffer();
-            const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
-            return Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+        function showPackingVerification(){
+            const area=document.getElementById('packing-cloud-verify');
+            area.classList.remove('hidden');
+            const labels=CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh;
+            document.getElementById('packing-cloud-verify-hint').textContent=batchText('Excel 已發起下載。請完成人機驗證，再確認上傳雲端。','Excel download started. Complete human verification, then confirm cloud upload.','Excel-Download gestartet. Sicherheitsprüfung abschließen und Upload bestätigen.');
+            document.getElementById('packing-cloud-confirm').textContent=batchText('確認上傳','Confirm upload','Upload bestätigen');
+            if(!window.turnstile){cloudStatus(batchText('人機驗證尚未載入，請稍後重試或重新整理。','Human verification is not loaded. Wait or reload the page.','Sicherheitsprüfung nicht geladen. Bitte warten oder neu laden.'),true);return;}
+            if(packingWidgetId===null)packingWidgetId=turnstile.render('#packing-turnstile',{sitekey:PACKING_TURNSTILE_SITE_KEY});
+            else turnstile.reset(packingWidgetId);
+            cloudStatus(labels[2]);
         }
         async function downloadAndUploadPackingData(){
             if(cloudUploadBusy||isBatchLocked())return;
-            let payload;
-            try {payload=makePackingExcel();}
-            catch(err){cloudStatus(err.message,true);return;}
-            const labels=CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh;
-            cloudUploadBusy=true;updateBatchUI();cloudStatus(labels[2]);
             try {
-                // Start local backup before cloud authorization, so failed uploads
-                // never block the user from obtaining an Excel copy.
+                const payload=makePackingExcel();
+                if(payload.blob.size>20*1024*1024)throw Error('File exceeds 20 MB upload limit');
+                // Local download is initiated first; cloud upload requires a separate verification step.
                 markLocalDownload(payload.blob,payload.filename);
-                const file=new File([payload.blob],payload.filename,{type:payload.blob.type});
-                if(file.size>50*1024*1024)throw new Error('File exceeds 50 MB');
-                const sha256=await packingSha256(file);
-                const metadata={batchId:batchMeta.id,sha256,size:file.size,filename:file.name};
-                let token=await warehouseAuthorization();
-                let result;
-                try {result=await warehouseRequest({action:'sign-upload',token,...metadata});}
-                catch(err) {
-                    if(err.status!==401)throw err;
-                    token=await warehouseAuthorization(true);
-                    result=await warehouseRequest({action:'sign-upload',token,...metadata});
-                }
-                if(!result.uploaded) {
-                    const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-                    const supabase=createClient('https://arbkopmhwasqdcriuswz.supabase.co',SUPABASE_PUBLIC_KEY);
-                    const {error}=await supabase.storage.from('work-toolkit-files').uploadToSignedUrl(
-                        result.path,result.uploadToken,file,{contentType:result.contentType||file.type,upsert:false}
-                    );
-                    if(error) {
-                        // A prior attempt may have completed even if its response was lost.
-                        const check=await warehouseRequest({action:'confirm',token,...metadata}).catch(()=>null);
-                        if(!check?.uploaded)throw error;
-                    }
-                }
-                const receipt=await warehouseRequest({action:'confirm',token,...metadata});
-                if(!receipt.uploaded||receipt.path!==result.path)throw new Error('Upload not verified');
-                batchMeta.status='uploaded';
-                batchMeta.cloudPath=receipt.path;
-                batchMeta.uploadedAt=new Date().toISOString();
-                persistBatch();
-                cloudStatus(labels[3]);
+                packingPending={...payload,batchId:batchMeta.id};
+                showPackingVerification();
+            }catch(err){cloudStatus(err?.message||String(err),true);}
+        }
+        async function confirmPackingCloudUpload(){
+            if(cloudUploadBusy||isBatchLocked()||!packingPending)return;
+            if(!window.turnstile||packingWidgetId===null){cloudStatus('Human verification unavailable',true);return;}
+            const token=turnstile.getResponse(packingWidgetId);
+            if(!token){cloudStatus((CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh)[2],true);return;}
+            const payload=packingPending;
+            if(payload.batchId!==batchMeta.id){cloudStatus('Batch changed; please start upload again.',true);return;}
+            cloudUploadBusy=true;updateBatchUI();
+            document.getElementById('packing-cloud-confirm').disabled=true;
+            cloudStatus(batchText('正在上傳至雲端…','Uploading to cloud…','Cloud-Upload läuft…'));
+            try {
+                const data=new FormData();
+                data.append('file',payload.blob,payload.filename);
+                data.append('turnstileToken',token);
+                data.append('tool','package-scanner');
+                data.append('batchId',batchMeta.id);
+                data.append('fileName',payload.filename);
+                const response=await fetch(PACKING_UPLOAD_ENDPOINT,{method:'POST',body:data,cache:'no-store'});
+                let result={};try{result=await response.json()}catch{}
+                if(!response.ok||result.success!==true||!result.path)throw Error(result.error||`Upload failed (HTTP ${response.status})`);
+                batchMeta.status='uploaded';batchMeta.cloudPath=result.path;
+                batchMeta.uploadedAt=new Date().toISOString();persistBatch();
+                packingPending=null;
+                document.getElementById('packing-cloud-verify').classList.add('hidden');
+                cloudStatus((CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh)[3]);
                 if(isScanning)stopScanner();
             }catch(err){
-                console.error('Packing cloud upload failed:',err);
-                cloudStatus(batchText('已發起本機下載，但雲端上傳未確認成功。記錄仍可修改、重新上傳或經確認後刪除：','Local download started; cloud upload not confirmed. Records remain editable and can be retried or deleted with confirmation: ','Lokaler Download gestartet; Cloud-Upload nicht bestätigt. Daten bleiben bearbeitbar und können erneut hochgeladen oder bestätigt gelöscht werden: ')+(err?.message||String(err)),true);
-            }finally{cloudUploadBusy=false;updateBatchUI();renderBoxes();}
+                cloudStatus(batchText('本機下載已發起，但雲端上傳失敗；記錄保留，可重新驗證重試或確認刪除：','Local download started, but cloud upload failed. Records remain available for retry or confirmed deletion: ','Download gestartet, Cloud-Upload fehlgeschlagen. Daten bleiben für erneuten Versuch oder bestätigtes Löschen erhalten: ')+(err?.message||String(err)),true);
+            }finally{
+                cloudUploadBusy=false;
+                document.getElementById('packing-cloud-confirm').disabled=false;
+                if(window.turnstile&&packingWidgetId!==null)turnstile.reset(packingWidgetId);
+                updateBatchUI();renderBoxes();
+            }
         }
 
         function message(zh, en, de) {
