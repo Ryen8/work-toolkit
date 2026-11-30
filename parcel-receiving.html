@@ -139,10 +139,8 @@ async function confirmCloudUpload(){
  cloudUploading=true;$('cloudConfirmBtn').disabled=true;renderBatch();
  $('cloudUploadStatus').textContent=cloudMessage('uploading');
  try{
-  // If a previous response was lost, check whether this batch is already safely present.
-  if(await checkExistingCloudBackup(token)){
-   lockCompletedSession();$('cloudUploadStatus').textContent=cloudMessage('success');notify(cloudMessage('success'));return;
-  }
+  // POST is idempotent on the server. Do not spend the one-time Turnstile token
+  // on a GET check before POST; the server verifies duplicate batches itself.
   const data=new FormData();
   data.append('file',cloudPendingBlob,cloudPendingName);
   data.append('turnstileToken',token);data.append('tool','parcel-receiving');
