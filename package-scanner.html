@@ -373,6 +373,34 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
         const PACK_BATCH_KEY = 'warehouse_packing_batch_v2';
         let batchMeta = (() => { try { return JSON.parse(localStorage.getItem(PACK_BATCH_KEY)) || {}; } catch { return {}; } })();
         if (!batchMeta.id) batchMeta = {id: (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`), status:'editing'};
+        // Human-readable, per-browser daily sequence. The original unique ID is
+        // retained for upload batchId, authorization and duplicate protection.
+        const PACK_SEQUENCE_KEY = 'warehouse_packing_daily_sequences_v1';
+        function packingDayKey(iso) {
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return 'unknown';
+            return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+        }
+        function ensurePackingSequence() {
+            if (Number.isSafeInteger(batchMeta.displaySequence) && batchMeta.displaySequence > 0) return batchMeta.displaySequence;
+            if (!batchMeta.startedAt) batchMeta.startedAt = new Date().toISOString();
+            const day = packingDayKey(batchMeta.startedAt);
+            let counters = {};
+            try { counters = JSON.parse(localStorage.getItem(PACK_SEQUENCE_KEY) || '{}') || {}; } catch {}
+            const next = Math.max(0,Number(counters[day]) || 0) + 1;
+            batchMeta.displaySequence = next;
+            counters[day] = next;
+            localStorage.setItem(PACK_SEQUENCE_KEY,JSON.stringify(counters));
+            localStorage.setItem(PACK_BATCH_KEY,JSON.stringify(batchMeta));
+            return next;
+        }
+        function packingDisplaySequence() { return String(ensurePackingSequence()).padStart(3,'0'); }
+        function packingBatchDate() {
+            ensurePackingSequence();
+            const d = new Date(batchMeta.startedAt);
+            return [String(d.getDate()).padStart(2,'0'),String(d.getMonth()+1).padStart(2,'0'),d.getFullYear()].join('-');
+        }
+        ensurePackingSequence();
         function persistBatch() { localStorage.setItem(PACK_BATCH_KEY, JSON.stringify(batchMeta)); }
         function isBatchLocked() { return batchMeta.status === 'uploaded'; }
         function batchText(zh,en,de) { return currentLanguage==='en'?en:currentLanguage==='de'?de:currentLanguage==='zh-CN'?toSimplified(zh):zh; }
@@ -802,7 +830,8 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             if(!confirm(batchText('最後確認：刪除後無法在本工具恢復這批資料。確定刪除並開始新批次？','Final confirmation: deleted records cannot be restored in this tool. Delete and start a new batch?','Letzte Bestätigung: Daten können hier nicht wiederhergestellt werden. Löschen und neu beginnen?')))return;
             cancelPackingCloudUpload();
             boxes=[{id:Date.now(),name:'BOX 001',weight:'',items:[]}];activeBoxIndex=0;
-            batchMeta={id:(crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`),status:'editing'};
+            batchMeta={id:(crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(36).slice(2)}`),status:'editing',startedAt:new Date().toISOString()};
+            ensurePackingSequence();
             persistBatch();syncInputsWithActiveBox();saveState();renderBoxes();
             document.getElementById('scan-feedback').classList.add('hidden');
             document.getElementById('export-cloud-status').classList.add('hidden');
@@ -1193,9 +1222,8 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
                 if (ws[address]) { ws[address].t='s'; ws[address].v=rows[r][2]; }
             }
             XLSX.utils.book_append_sheet(wb,ws,'装箱资料');
-            const d=new Date();
-            const date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-            const filename=`packing-data-${date}-${batchMeta.id}.xlsx`;
+            // Same filename for local download and cloud upload; stable on retries.
+            const filename=`packing-data-${packingBatchDate()}-${packingDisplaySequence()}.xlsx`;
             const bytes=XLSX.write(wb,{bookType:'xlsx',type:'array'});
             return {filename,blob:new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})};
         }
