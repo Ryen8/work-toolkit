@@ -95,7 +95,48 @@ button.error,.btn.danger{background:#dc2626;color:white}
 .toolkit-nav-back:hover{background:#f8fafc!important;border-color:#94a3b8!important}
 .toolkit-nav-select:focus-visible,.toolkit-nav-back:focus-visible{outline:2px solid #2563eb!important;outline-offset:2px!important}
 @media(max-width:420px){.toolkit-nav{gap:8px!important}.toolkit-nav-back{padding:8px 10px!important}}
-</style></head>
+</style><script id="warehouse-device-auth">
+/* Warehouse upload-only browser authorization. No office login or local export changes. */
+const WAREHOUSE_AUTH_ENDPOINT='https://arbkopmhwasqdcriuswz.supabase.co/functions/v1/toolkit-warehouse-auth';
+const WAREHOUSE_TURNSTILE_SITE_KEY='0x4AAAAAAGKRdcTMk3KV4fOr';
+const WAREHOUSE_DEVICE_STORAGE_KEY='liwus_warehouse_device_token_v1';
+function warehouseDeviceToken(){return localStorage.getItem(WAREHOUSE_DEVICE_STORAGE_KEY)||'';}
+function warehouseForgetDevice(){localStorage.removeItem(WAREHOUSE_DEVICE_STORAGE_KEY);}
+async function warehouseAuthRequest(action,extra={}){
+ const response=await fetch(WAREHOUSE_AUTH_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...extra}),cache:'no-store'});
+ let result={};try{result=await response.json()}catch{}
+ if(!response.ok||result.success===false)throw Error(result.error||`Authorization failed (HTTP ${response.status})`);
+ return result;
+}
+function warehouseAuthPrompt(){
+ return new Promise(resolve=>{
+  const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:#0f172a99;display:flex;align-items:center;justify-content:center;padding:16px';
+  const panel=document.createElement('div');panel.style.cssText='background:white;color:#1e293b;width:min(100%,460px);max-height:90vh;overflow:auto;border-radius:16px;padding:22px;box-shadow:0 12px 40px #0004;font:14px/1.5 system-ui,sans-serif';
+  panel.innerHTML='<h3 style="font-size:19px;font-weight:700;margin:0 0 8px">🔐 仓库设备首次授权 / Device authorization</h3><p style="color:#64748b;margin:0 0 15px">每个浏览器只需授权一次。请向办公室管理员索取员工编号和一次性邀请码。<br>Authorize this browser once with an invitation from your office administrator.</p><label style="display:block;margin:10px 0 4px">员工编号 / Employee ID</label><input id="wh-employee" autocomplete="off" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:16px"><label style="display:block;margin:10px 0 4px">一次性邀请码 / Invitation code</label><input id="wh-invite" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:16px"><div id="wh-turnstile" style="margin:14px 0"></div><p id="wh-error" role="alert" style="color:#b91c1c;min-height:20px;overflow-wrap:anywhere"></p><div style="display:flex;gap:10px;margin-top:12px"><button id="wh-submit" type="button" style="background:#2563eb;color:white;border:0;border-radius:8px;padding:10px 15px">授权并上传 / Authorize</button><button id="wh-cancel" type="button" style="background:#e2e8f0;color:#1e293b;border:0;border-radius:8px;padding:10px 15px">取消 / Cancel</button></div>';
+  overlay.appendChild(panel);document.body.appendChild(overlay);
+  let widget=null,closed=false;
+  const finish=value=>{if(closed)return;closed=true;overlay.remove();resolve(value)};
+  panel.querySelector('#wh-cancel').onclick=()=>finish('');
+  const error=panel.querySelector('#wh-error');
+  const init=()=>{if(closed)return;if(window.turnstile){try{widget=turnstile.render(panel.querySelector('#wh-turnstile'),{sitekey:WAREHOUSE_TURNSTILE_SITE_KEY});}catch(e){error.textContent=String(e)}}else setTimeout(init,250)};
+  init();
+  panel.querySelector('#wh-submit').onclick=async()=>{
+   const employeeCode=panel.querySelector('#wh-employee').value.trim(),code=panel.querySelector('#wh-invite').value.trim();
+   const turnstileToken=window.turnstile&&widget!==null?turnstile.getResponse(widget):'';
+   if(!employeeCode||!code){error.textContent='请输入员工编号和邀请码 / Enter employee ID and invitation';return}
+   if(!turnstileToken){error.textContent='等待首次安全验证完成 / Wait for initial security verification';return}
+   const button=panel.querySelector('#wh-submit');button.disabled=true;error.textContent='授权中 / Authorizing…';
+   try{
+    const result=await warehouseAuthRequest('redeem',{employeeCode,code,turnstileToken,deviceLabel:(navigator.platform||'Browser').slice(0,100)});
+    if(!result.success||!/^[a-f0-9]{64}$/.test(result.token||''))throw Error('Invalid authorization response');
+    localStorage.setItem(WAREHOUSE_DEVICE_STORAGE_KEY,result.token);finish(result.token);
+   }catch(e){error.textContent=e.message||String(e);if(window.turnstile&&widget!==null)turnstile.reset(widget)}finally{button.disabled=false}
+  };
+ });
+}
+async function warehouseEnsureDevice(){const existing=warehouseDeviceToken();return existing||await warehouseAuthPrompt();}
+</script>
+</head>
 <body class="bg-slate-100 text-slate-800 min-h-screen pb-24">
 
     <!-- 與 PDF 工具一致的頂部導覽與標題 -->
@@ -224,10 +265,10 @@ button.error,.btn.danger{background:#dc2626;color:white}
             <button id="export-cloud-btn" onclick="downloadAndUploadPackingData()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl text-sm font-bold shadow-sm transition flex items-center justify-center gap-2">
                 <i class="fa-solid fa-cloud-arrow-up"></i><span id="export-cloud-label">下載並上傳至雲端</span>
             </button>
-            <p id="export-cloud-hint" class="text-[11px] text-slate-500">下載裝箱 Excel，完成人機驗證後上傳雲端（單檔上限 20 MB）。</p>
+            <p id="export-cloud-hint" class="text-[11px] text-slate-500">下載裝箱 Excel 並立即上傳雲端（首次使用需輸入設備邀請碼，單檔上限 20 MB）。</p>
             <div id="packing-cloud-verify" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-3">
-                <p id="packing-cloud-verify-hint" class="text-xs text-slate-600">Excel 已發起下載。請完成人機驗證，再確認上傳雲端。</p>
-                <div id="packing-turnstile"></div>
+                <p id="packing-cloud-verify-hint" class="text-xs text-slate-600">Excel 已下載；首次使用需授權設備。</p>
+                
                 <div class="flex flex-wrap gap-2">
                     <button id="packing-cloud-confirm" type="button" onclick="confirmPackingCloudUpload()" class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-sm font-bold">確認上傳</button>
                     <button type="button" onclick="cancelPackingCloudUpload()" class="bg-slate-200 rounded-lg px-4 py-2 text-sm font-bold">取消</button>
@@ -1183,70 +1224,40 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             el.textContent=text;
         }
         const PACKING_UPLOAD_ENDPOINT='https://arbkopmhwasqdcriuswz.supabase.co/functions/v1/upload-toolkit-file';
-        const PACKING_TURNSTILE_SITE_KEY='0x4AAAAAAGKRdcTMk3KV4fOr';
-        let packingWidgetId=null,packingPending=null,cloudUploadBusy=false;
-        function cancelPackingCloudUpload(){
-            if(cloudUploadBusy)return;
-            packingPending=null;
-            document.getElementById('packing-cloud-verify').classList.add('hidden');
-            if(window.turnstile&&packingWidgetId!==null)turnstile.reset(packingWidgetId);
-        }
-        function showPackingVerification(){
-            const area=document.getElementById('packing-cloud-verify');
-            area.classList.remove('hidden');
-            const labels=CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh;
-            document.getElementById('packing-cloud-verify-hint').textContent=batchText('Excel 已發起下載。請完成人機驗證，再確認上傳雲端。','Excel download started. Complete human verification, then confirm cloud upload.','Excel-Download gestartet. Sicherheitsprüfung abschließen und Upload bestätigen.');
-            document.getElementById('packing-cloud-confirm').textContent=batchText('確認上傳','Confirm upload','Upload bestätigen');
-            if(!window.turnstile){cloudStatus(batchText('人機驗證尚未載入，請稍後重試或重新整理。','Human verification is not loaded. Wait or reload the page.','Sicherheitsprüfung nicht geladen. Bitte warten oder neu laden.'),true);return;}
-            if(packingWidgetId===null)packingWidgetId=turnstile.render('#packing-turnstile',{sitekey:PACKING_TURNSTILE_SITE_KEY});
-            else turnstile.reset(packingWidgetId);
-            cloudStatus(labels[2]);
-        }
+        let packingPending=null,cloudUploadBusy=false;
+        function cancelPackingCloudUpload(){if(cloudUploadBusy)return;packingPending=null;document.getElementById('packing-cloud-verify').classList.add('hidden');}
         async function downloadAndUploadPackingData(){
             if(cloudUploadBusy||isBatchLocked())return;
-            try {
+            try{
                 const payload=makePackingExcel();
                 if(payload.blob.size>20*1024*1024)throw Error('File exceeds 20 MB upload limit');
-                // Local download is initiated first; cloud upload requires a separate verification step.
                 markLocalDownload(payload.blob,payload.filename);
                 packingPending={...payload,batchId:batchMeta.id};
-                showPackingVerification();
-            }catch(err){cloudStatus(err?.message||String(err),true);}
+                await confirmPackingCloudUpload();
+            }catch(err){cloudStatus(err?.message||String(err),true)}
         }
         async function confirmPackingCloudUpload(){
             if(cloudUploadBusy||isBatchLocked()||!packingPending)return;
-            if(!window.turnstile||packingWidgetId===null){cloudStatus('Human verification unavailable',true);return;}
-            const token=turnstile.getResponse(packingWidgetId);
-            if(!token){cloudStatus((CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh)[2],true);return;}
             const payload=packingPending;
-            if(payload.batchId!==batchMeta.id){cloudStatus('Batch changed; please start upload again.',true);return;}
+            if(payload.batchId!==batchMeta.id){cloudStatus('Batch changed; please start upload again.',true);return}
+            let deviceToken=await warehouseEnsureDevice();
+            if(!deviceToken){cloudStatus(batchText('已下載 Excel，尚未授權雲端上傳。','Excel downloaded; cloud upload not authorized.','Excel heruntergeladen; Cloud-Upload nicht autorisiert.'),true);return}
             cloudUploadBusy=true;updateBatchUI();
-            document.getElementById('packing-cloud-confirm').disabled=true;
             cloudStatus(batchText('正在上傳至雲端…','Uploading to cloud…','Cloud-Upload läuft…'));
-            try {
+            try{
                 const data=new FormData();
                 data.append('file',payload.blob,payload.filename);
-                data.append('turnstileToken',token);
-                data.append('tool','package-scanner');
-                data.append('batchId',batchMeta.id);
-                data.append('fileName',payload.filename);
-                const response=await fetch(PACKING_UPLOAD_ENDPOINT,{method:'POST',body:data,cache:'no-store'});
+                data.append('tool','package-scanner');data.append('batchId',batchMeta.id);data.append('fileName',payload.filename);
+                const response=await fetch(PACKING_UPLOAD_ENDPOINT,{method:'POST',headers:{'X-Warehouse-Device-Token':deviceToken},body:data,cache:'no-store'});
                 let result={};try{result=await response.json()}catch{}
+                if(response.status===401)warehouseForgetDevice();
                 if(!response.ok||result.success!==true||!result.path)throw Error(result.error||`Upload failed (HTTP ${response.status})`);
                 batchMeta.status='uploaded';batchMeta.cloudPath=result.path;
-                batchMeta.uploadedAt=new Date().toISOString();persistBatch();
-                packingPending=null;
-                document.getElementById('packing-cloud-verify').classList.add('hidden');
+                batchMeta.uploadedAt=new Date().toISOString();persistBatch();packingPending=null;
                 cloudStatus((CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh)[3]);
                 if(isScanning)stopScanner();
-            }catch(err){
-                cloudStatus(batchText('本機下載已發起，但雲端上傳失敗；記錄保留，可重新驗證重試或確認刪除：','Local download started, but cloud upload failed. Records remain available for retry or confirmed deletion: ','Download gestartet, Cloud-Upload fehlgeschlagen. Daten bleiben für erneuten Versuch oder bestätigtes Löschen erhalten: ')+(err?.message||String(err)),true);
-            }finally{
-                cloudUploadBusy=false;
-                document.getElementById('packing-cloud-confirm').disabled=false;
-                if(window.turnstile&&packingWidgetId!==null)turnstile.reset(packingWidgetId);
-                updateBatchUI();renderBoxes();
-            }
+            }catch(err){cloudStatus(batchText('本機下載已發起，但雲端上傳失敗；記錄保留，可重新點擊下載並上傳：','Local download started, but cloud upload failed. Records remain available for retry: ','Download gestartet, Cloud-Upload fehlgeschlagen. Daten bleiben für erneuten Versuch erhalten: ')+(err?.message||String(err)),true)}
+            finally{cloudUploadBusy=false;updateBatchUI();renderBoxes()}
         }
 
         function message(zh, en, de) {
