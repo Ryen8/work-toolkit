@@ -615,7 +615,10 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             } else {
                 el.classList.add('bg-blue-50', 'text-blue-800', 'border-blue-200');
             }
-            el.innerHTML = `<span>${msg}</span>`;
+            el.replaceChildren();
+            const feedbackText = document.createElement('span');
+            feedbackText.textContent = String(msg ?? '');
+            el.appendChild(feedbackText);
         }
 
         function playBeep(success) {
