@@ -95,6 +95,17 @@ function warehouseAuthPrompt(){
 }
 async function warehouseEnsureDevice(){const existing=warehouseDeviceToken();return existing||await warehouseAuthPrompt();}
 </script>
+<style id="warehouse-export-action-standard">
+/* Match the packing scanner's download/upload and destructive action buttons. */
+#cloudUploadBtn,#resetBtn{width:100%;min-height:48px;padding:12px 16px;border:0;border-radius:12px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;transition:background-color .15s,opacity .15s;box-shadow:0 1px 3px #0f172a12}
+#cloudUploadBtn{background:#059669;color:#fff}#cloudUploadBtn:hover:not(:disabled){background:#047857}
+#resetBtn{background:#dc2626;color:#fff}#resetBtn:hover:not(:disabled){background:#b91c1c}
+#receiving-cloud-status{margin-top:12px;padding:10px 12px;border-radius:9px;font-size:13px;font-weight:600;line-height:1.55;overflow-wrap:anywhere}
+#receiving-cloud-status[data-state="success"]{background:#ecfdf5;color:#065f46}
+#receiving-cloud-status[data-state="error"]{background:#fef2f2;color:#b91c1c}
+#receiving-cloud-status[data-state="progress"]{background:#eff6ff;color:#1d4ed8}
+#receiving-lock-banner{margin-top:12px;padding:12px;border:1px solid #a7f3d0;border-radius:12px;background:#ecfdf5;color:#065f46;font-size:13px;font-weight:650;line-height:1.6}
+</style>
 </head>
 <body class="pb-16"><div class="max-w-4xl mx-auto px-4 pt-5">
 <nav class="row justify-between mb-5 toolkit-nav"><div class="row toolkit-nav-left"><span class="toolkit-nav-globe">🌐</span><select id="lang" class="field !w-auto toolkit-nav-select" onchange="changeLanguage(this.value)"><option value="en">English</option><option value="zh">繁體中文</option><option value="zh-CN">简体中文</option><option value="de">Deutsch</option></select></div><a href="./index.html" class="btn soft toolkit-nav-back" data-i="back">← Back to tools</a></nav>
@@ -111,7 +122,7 @@ async function warehouseEnsureDevice(){const existing=warehouseDeviceToken();ret
 <div class="grid grid-cols-2 gap-3 mt-3"><div><label class="label" data-i="quantity">Quantity</label><div class="row"><button class="btn soft" onclick="adjustDraft(-1)">−</button><input id="quantity" class="field num" type="number" min="1" step="1" value="1"><button class="btn soft" onclick="adjustDraft(1)">+</button></div></div><div class="flex items-end"><button class="btn green w-full" onclick="addProduct()" data-i="addProduct">+ Add product</button></div></div>
 <div class="row flex-wrap mt-3"><button class="btn soft" onclick="clearDraft()" data-i="clear">Clear fields</button></div><div id="scanStatus" class="muted mt-2"></div><div class="mt-5 pt-4 border-t border-slate-200"><div class="row justify-between flex-wrap"><h3 class="font-bold" data-i="currentBoxHeading">Products in current box</h3><strong id="currentCount" class="pill">0 pcs</strong></div><div id="currentProducts" class="mt-3"></div><div class="row flex-wrap mt-4"><button class="btn primary" onclick="finishBox()" data-i="finish">✓ Finish box & start next</button></div></div></div>
 <div class="card"><div class="row justify-between flex-wrap"><h2 class="font-bold" data-i="step4">4. Received parcels (grouped by sender)</h2><strong id="totals" class="muted"></strong></div><div id="history" class="mt-3"></div></div>
-<div class="card"><h2 class="font-bold" data-i="step5">4. Download & cloud backup</h2><div class="batch-panel"><div class="row justify-between flex-wrap"><strong id="batchTitle"></strong><span class="pill" id="batchState"></span></div><p id="batchStats" class="batch-status mt-1"></p><p id="batchExportStatus" class="batch-status mt-1"></p></div><p class="muted mt-3" data-i="exportHelp">One ZIP contains Excel and shipping-label photos. Download it locally and upload the same ZIP to cloud.</p><div class="mt-3 flex flex-col gap-3"><button id="cloudUploadBtn" class="btn green w-full" onclick="downloadAndUploadReceiving()" data-i="cloudUpload">⬇ Download & upload to cloud</button><button id="resetBtn" class="btn border border-red-200 text-red-700 bg-red-50 w-full" onclick="clearAll()" data-i="reset">Delete all receiving records</button></div><div id="cloudUploadArea" class="hide mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50"><p class="muted mb-2" data-i="cloudVerify">Authorize this browser once to upload the downloaded ZIP.</p><div class="row flex-wrap mt-3"><button id="cloudConfirmBtn" class="btn primary" onclick="confirmCloudUpload()" data-i="cloudConfirm">Confirm upload</button><button class="btn soft" onclick="closeCloudUpload()" data-i="cloudCancel">Cancel</button></div><p id="cloudUploadStatus" class="muted mt-2" role="status"></p></div><p class="muted mt-3" data-i="localNote">Your records remain in this browser until you delete them after a confirmed cloud backup.</p></div>
+<div class="card"><h2 class="font-bold" data-i="step5">4. Download & cloud backup</h2><div class="batch-panel"><div class="row justify-between flex-wrap"><strong id="batchTitle"></strong><span class="pill" id="batchState"></span></div><p id="batchStats" class="batch-status mt-1"></p><p id="batchExportStatus" class="batch-status mt-1"></p></div><p class="muted mt-3" data-i="exportHelp">One ZIP contains Excel and shipping-label photos. Download it locally and upload the same ZIP to cloud.</p><div class="mt-3 flex flex-col gap-3"><button id="cloudUploadBtn" class="btn green w-full" onclick="downloadAndUploadReceiving()" data-i="cloudUpload">⬇ Download & upload to cloud</button><button id="resetBtn" class="btn w-full" onclick="clearAll()" data-i="reset">Delete all receiving records</button></div><div id="receiving-cloud-status" class="hide" role="status" aria-live="polite"></div><div id="receiving-lock-banner" class="hide" role="status"></div><div id="cloudUploadArea" class="hide mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50"><p class="muted mb-2" data-i="cloudVerify">Authorize this browser once to upload the downloaded ZIP.</p><div class="row flex-wrap mt-3"><button id="cloudConfirmBtn" class="btn primary" onclick="confirmCloudUpload()" data-i="cloudConfirm">Confirm upload</button><button class="btn soft" onclick="closeCloudUpload()" data-i="cloudCancel">Cancel</button></div><p id="cloudUploadStatus" class="muted mt-2" role="status"></p></div><p class="muted mt-3" data-i="localNote">Your records remain in this browser until you delete them after a confirmed cloud backup.</p></div>
 <div id="photoReminder" class="toolkit-modal hide" role="dialog" aria-modal="true" aria-labelledby="photoReminderTitle"><div class="toolkit-dialog"><h3 id="photoReminderTitle" data-i="photoReminderTitle">⚠ Shipping label photo missing</h3><p class="text-sm text-slate-600 mt-3" data-i="photoReminderText">This box has no shipping label photo. You can take one now or continue without a photo.</p><div class="flex flex-col gap-2 mt-5"><button class="btn primary" onclick="retakeLabel()" data-i="takePhotoNow">📷 Take shipping label photo</button><button class="btn soft" onclick="finishWithoutPhoto()" data-i="skipPhoto">Continue without photo & open next box</button><button class="btn border border-slate-200" onclick="closePhotoReminder()" data-i="cancelAction">Cancel</button></div></div></div>
 <div id="toast" class="fixed bottom-4 left-4 right-4 mx-auto max-w-lg bg-slate-900 text-white p-3 rounded-xl shadow-lg hide" role="status"></div>
 </div>
@@ -128,13 +139,31 @@ function cloudMessage(code){const messages={
  uploading:{'zh-CN':'正在生成 ZIP 并上传，请勿关闭页面…','zh':'正在產生 ZIP 並上傳，請勿關閉頁面…',en:'Preparing ZIP and uploading. Keep this page open…',de:'ZIP wird erstellt und hochgeladen. Seite geöffnet lassen…'},
  success:{'zh-CN':'上传成功！管理员可在文件管理中心查看。','zh':'上傳成功！管理員可在檔案管理中心查看。',en:'Upload successful. The administrator can find the file in File Management.',de:'Upload erfolgreich. Die Datei ist in der Dateiverwaltung verfügbar.'}
  };return (messages[code]||{})[lang]||(messages[code]||{}).en||code}
+
+function receivingUploadText(zh,en,de){return lang==='en'?en:lang==='de'?de:lang==='zh-CN'?toSimplified(zh):zh;}
+let receivingUploadFeedback=null;
+function showReceivingUploadFeedback(kind,message){
+ receivingUploadFeedback={kind,message};
+ const el=document.getElementById('receiving-cloud-status');if(!el)return;
+ el.dataset.state=kind;el.textContent=message;el.classList.remove('hide');
+}
+function refreshReceivingCompletionUI(){
+ const locked=isBatchLocked();
+ const banner=document.getElementById('receiving-lock-banner');if(!banner)return;
+ banner.classList.toggle('hide',!locked);
+ banner.textContent=receivingUploadText('本次收貨作業已完成，雲端上傳成功。資料已鎖定，可查看但不能修改。','Receiving completed and uploaded. Records are locked and read-only.','Wareneingang abgeschlossen und hochgeladen. Daten sind schreibgeschützt.');
+ const status=document.getElementById('receiving-cloud-status');
+ if(locked){showReceivingUploadFeedback('success',receivingUploadText('本機下載已發起，雲端上傳成功。','Local download started; cloud upload successful.','Lokaler Download gestartet; Cloud-Upload erfolgreich.'));}
+ else if(receivingUploadFeedback){status.dataset.state=receivingUploadFeedback.kind;status.textContent=receivingUploadFeedback.message;status.classList.remove('hide');}
+ else{status.classList.add('hide');status.textContent='';}
+}
 function closeCloudUpload(){if(cloudUploading)return;cloudPendingBlob=null;cloudPendingName='';$('cloudUploadArea').classList.add('hide');$('cloudUploadStatus').textContent=''}
 async function downloadAndUploadReceiving(){
  if(cloudUploading||cloudPreparing||denyLocked())return;
  saveCurrent();
  if(state.current.products.length||state.current.tracking||state.current.photoId||$('sku').value.trim()||$('ean').value.trim()){notify(tr('unfinishedBox'));return}
  if(!state.boxes.length){notify(cloudMessage('empty'));return}
- cloudPreparing=true;renderBatch();
+ cloudPreparing=true;showReceivingUploadFeedback('progress',receivingUploadText('正在準備下載與雲端上傳…','Preparing download and cloud upload…','Download und Cloud-Upload werden vorbereitet…'));renderBatch();
  try{
   const blob=await buildReceivingZip();
   const name=sessionFilename();
@@ -143,7 +172,7 @@ async function downloadAndUploadReceiving(){
   cloudPendingBlob=blob;cloudPendingName=name;
   $('cloudUploadArea').classList.add('hide');
   await confirmCloudUpload();
- }catch(e){notify(e.message||String(e))}
+ }catch(e){showReceivingUploadFeedback('error',e.message||String(e));notify(e.message||String(e))}
  finally{cloudPreparing=false;renderBatch()}
 }
 async function checkExistingCloudBackup(token){
@@ -168,7 +197,7 @@ async function confirmCloudUpload(){
  if(!cloudPendingBlob){$('cloudUploadStatus').textContent='Please download the ZIP first.';return}
  const token=await warehouseEnsureDevice();
  if(!token){$('cloudUploadStatus').textContent='ZIP downloaded. Device authorization is required for cloud upload.';notify('ZIP downloaded; cloud upload not authorized.');return}
- cloudUploading=true;renderBatch();$('cloudUploadStatus').textContent=cloudMessage('uploading');
+ cloudUploading=true;showReceivingUploadFeedback('progress',receivingUploadText('正在上傳至雲端…','Uploading to cloud…','Cloud-Upload läuft…'));renderBatch();$('cloudUploadStatus').textContent=cloudMessage('uploading');
  try{
   const data=new FormData();data.append('file',cloudPendingBlob,cloudPendingName);
   data.append('tool','parcel-receiving');data.append('batchId',state.batch.id);
@@ -179,7 +208,7 @@ async function confirmCloudUpload(){
   if(!response.ok||result.success!==true)throw new Error(result.error||'Upload failed (HTTP '+response.status+')');
   lockCompletedSession();$('cloudUploadStatus').textContent=cloudMessage('success');notify(cloudMessage('success'));
   cloudPendingBlob=null;cloudPendingName='';
- }catch(e){$('cloudUploadArea').classList.remove('hide');$('cloudUploadStatus').textContent=(e.message||String(e))+' · '+tr('uploadUncertain');notify($('cloudUploadStatus').textContent)}
+ }catch(e){$('cloudUploadArea').classList.remove('hide');$('cloudUploadStatus').textContent=(e.message||String(e))+' · '+tr('uploadUncertain');showReceivingUploadFeedback('error',$('cloudUploadStatus').textContent);notify($('cloudUploadStatus').textContent)}
  finally{cloudUploading=false;renderBatch()}
 }
 const ZH_CN_CHAR_MAP = {"並":"并","併":"并","來":"来","倉":"仓","個":"个","備":"备","傳":"传","僅":"仅","儲":"储","兩":"两","別":"别","刪":"删","動":"动","匯":"汇","區":"区","參":"参","啟":"启","單":"单","嗎":"吗","圖":"图","報":"报","塊":"块","夾":"夹","將":"将","專":"专","對":"对","導":"导","屬":"属","庫":"库","彙":"汇","後":"后","態":"态","應":"应","戶":"户","掃":"扫","換":"换","擇":"择","擊":"击","據":"据","攝":"摄","敗":"败","數":"数","斷":"断","於":"于","時":"时","會":"会","條":"条","槍":"枪","標":"标","樣":"样","機":"机","檔":"档","檢":"检","欄":"栏","權":"权","沒":"没","淺":"浅","準":"准","瀏":"浏","為":"为","無":"无","狀":"状","獨":"独","現":"现","產":"产","當":"当","確":"确","碼":"码","稱":"称","筆":"笔","籤":"签","約":"约","純":"纯","細":"细","終":"终","組":"组","結":"结","統":"统","經":"经","網":"网","線":"线","編":"编","總":"总","繼":"继","續":"续","與":"与","藍":"蓝","處":"处","號":"号","裝":"装","製":"制","複":"复","視":"视","覽":"览","訂":"订","計":"计","記":"记","設":"设","註":"注","試":"试","認":"认","誤":"误","請":"请","證":"证","識":"识","讀":"读","貨":"货","資":"资","質":"质","載":"载","輸":"输","這":"这","連":"连","進":"进","運":"运","過":"过","遞":"递","選":"选","遺":"遗","還":"还","鄰":"邻","錄":"录","錯":"错","鍵":"键","閉":"闭","開":"开","間":"间","關":"关","隱":"隐","響":"响","頁":"页","頂":"顶","順":"顺","預":"预","頭":"头","題":"题","驗":"验","驟":"骤","體":"体","點":"点"};
@@ -292,7 +321,7 @@ async function restoreJSON(e){if(denyLocked())return;let file=e.target.files[0];
  // Only local receiving data and associated photos are deleted. GitHub lists and recent senders stay intact.
  await clearPhotos();
  state={boxes:[],current:emptyBox(),archives:[],batch:newBatch()};
- cloudPendingBlob=null;cloudPendingName='';closeCloudUpload();persist();loadForm();clearDraft();render();
+ cloudPendingBlob=null;cloudPendingName='';receivingUploadFeedback=null;closeCloudUpload();persist();loadForm();clearDraft();render();
  notify(tr('resetDone'));window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -313,6 +342,7 @@ function renderBatch(){
  $('cloudUploadBtn').disabled=locked||cloudUploading||cloudPreparing;
  $('resetBtn').disabled=cloudUploading||cloudPreparing;
  $('resetBtn').title='';
+ refreshReceivingCompletionUI();
  const cards=document.querySelectorAll('.card');
  // Lock all receiving inputs and controls, leaving language, navigation, viewing history and reset usable.
  for(const card of [cards[0],cards[1],cards[2]]){
