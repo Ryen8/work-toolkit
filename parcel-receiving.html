@@ -4,6 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Parcel & Product Scanner</title>
 <script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -97,9 +98,10 @@ async function warehouseEnsureDevice(){const existing=warehouseDeviceToken();ret
 </script>
 <style id="warehouse-export-action-standard">
 /* Match the packing scanner's download/upload and destructive action buttons. */
-#cloudUploadBtn,#resetBtn{width:100%;min-height:48px;padding:12px 16px;border:0;border-radius:12px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;transition:background-color .15s,opacity .15s;box-shadow:0 1px 3px #0f172a12}
-#cloudUploadBtn{background:#059669;color:#fff}#cloudUploadBtn:hover:not(:disabled){background:#047857}
-#resetBtn{background:#dc2626;color:#fff}#resetBtn:hover:not(:disabled){background:#b91c1c}
+#cloudUploadBtn,#resetBtn{box-sizing:border-box!important;width:100%!important;min-height:48px!important;padding:12px 16px!important;border:0!important;border-radius:12px!important;font-size:14px!important;font-weight:700!important;line-height:20px!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;box-shadow:0 1px 3px #0f172a12;transition:background-color .15s,opacity .15s}
+#cloudUploadBtn{background:#059669!important;color:#fff!important}#cloudUploadBtn:hover:not(:disabled){background:#047857!important}
+#resetBtn{background:#dc2626!important;color:#fff!important}#resetBtn:hover:not(:disabled){background:#b91c1c!important}
+#cloudUploadBtn .fa-solid,#resetBtn .fa-solid{font-size:14px!important;line-height:1!important}
 #receiving-cloud-status{margin-top:12px;padding:10px 12px;border-radius:9px;font-size:13px;font-weight:600;line-height:1.55;overflow-wrap:anywhere}
 #receiving-cloud-status[data-state="success"]{background:#ecfdf5;color:#065f46}
 #receiving-cloud-status[data-state="error"]{background:#fef2f2;color:#b91c1c}
@@ -122,7 +124,7 @@ async function warehouseEnsureDevice(){const existing=warehouseDeviceToken();ret
 <div class="grid grid-cols-2 gap-3 mt-3"><div><label class="label" data-i="quantity">Quantity</label><div class="row"><button class="btn soft" onclick="adjustDraft(-1)">−</button><input id="quantity" class="field num" type="number" min="1" step="1" value="1"><button class="btn soft" onclick="adjustDraft(1)">+</button></div></div><div class="flex items-end"><button class="btn green w-full" onclick="addProduct()" data-i="addProduct">+ Add product</button></div></div>
 <div class="row flex-wrap mt-3"><button class="btn soft" onclick="clearDraft()" data-i="clear">Clear fields</button></div><div id="scanStatus" class="muted mt-2"></div><div class="mt-5 pt-4 border-t border-slate-200"><div class="row justify-between flex-wrap"><h3 class="font-bold" data-i="currentBoxHeading">Products in current box</h3><strong id="currentCount" class="pill">0 pcs</strong></div><div id="currentProducts" class="mt-3"></div><div class="row flex-wrap mt-4"><button class="btn primary" onclick="finishBox()" data-i="finish">✓ Finish box & start next</button></div></div></div>
 <div class="card"><div class="row justify-between flex-wrap"><h2 class="font-bold" data-i="step4">4. Received parcels (grouped by sender)</h2><strong id="totals" class="muted"></strong></div><div id="history" class="mt-3"></div></div>
-<div class="card"><h2 class="font-bold" data-i="step5">4. Download & cloud backup</h2><div class="batch-panel"><div class="row justify-between flex-wrap"><strong id="batchTitle"></strong><span class="pill" id="batchState"></span></div><p id="batchStats" class="batch-status mt-1"></p><p id="batchExportStatus" class="batch-status mt-1"></p></div><p class="muted mt-3" data-i="exportHelp">One ZIP contains Excel and shipping-label photos. Download it locally and upload the same ZIP to cloud.</p><div class="mt-3 flex flex-col gap-3"><button id="cloudUploadBtn" class="btn green w-full" onclick="downloadAndUploadReceiving()" data-i="cloudUpload">⬇ Download & upload to cloud</button><button id="resetBtn" class="btn w-full" onclick="clearAll()" data-i="reset">Delete all receiving records</button></div><div id="receiving-cloud-status" class="hide" role="status" aria-live="polite"></div><div id="receiving-lock-banner" class="hide" role="status"></div><div id="cloudUploadArea" class="hide mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50"><p class="muted mb-2" data-i="cloudVerify">Authorize this browser once to upload the downloaded ZIP.</p><div class="row flex-wrap mt-3"><button id="cloudConfirmBtn" class="btn primary" onclick="confirmCloudUpload()" data-i="cloudConfirm">Confirm upload</button><button class="btn soft" onclick="closeCloudUpload()" data-i="cloudCancel">Cancel</button></div><p id="cloudUploadStatus" class="muted mt-2" role="status"></p></div><p class="muted mt-3" data-i="localNote">Your records remain in this browser until you delete them after a confirmed cloud backup.</p></div>
+<div class="card"><h2 class="font-bold" data-i="step5">4. Download & cloud backup</h2><div class="batch-panel"><div class="row justify-between flex-wrap"><strong id="batchTitle"></strong><span class="pill" id="batchState"></span></div><p id="batchStats" class="batch-status mt-1"></p><p id="batchExportStatus" class="batch-status mt-1"></p></div><p class="muted mt-3" data-i="exportHelp">One ZIP contains Excel and shipping-label photos. Download it locally and upload the same ZIP to cloud.</p><div class="mt-3 flex flex-col gap-3"><button id="cloudUploadBtn" class="btn green w-full" onclick="downloadAndUploadReceiving()"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><span id="receiving-upload-label" data-i="cloudUpload">Download & upload to cloud</span></button><button id="resetBtn" class="btn w-full" onclick="clearAll()"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span id="receiving-reset-label" data-i="reset">Delete all receiving records</span></button></div><div id="receiving-cloud-status" class="hide" role="status" aria-live="polite"></div><div id="receiving-lock-banner" class="hide" role="status"></div><div id="cloudUploadArea" class="hide mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50"><p class="muted mb-2" data-i="cloudVerify">Authorize this browser once to upload the downloaded ZIP.</p><div class="row flex-wrap mt-3"><button id="cloudConfirmBtn" class="btn primary" onclick="confirmCloudUpload()" data-i="cloudConfirm">Confirm upload</button><button class="btn soft" onclick="closeCloudUpload()" data-i="cloudCancel">Cancel</button></div><p id="cloudUploadStatus" class="muted mt-2" role="status"></p></div><p class="muted mt-3" data-i="localNote">Your records remain in this browser until you delete them after a confirmed cloud backup.</p></div>
 <div id="photoReminder" class="toolkit-modal hide" role="dialog" aria-modal="true" aria-labelledby="photoReminderTitle"><div class="toolkit-dialog"><h3 id="photoReminderTitle" data-i="photoReminderTitle">⚠ Shipping label photo missing</h3><p class="text-sm text-slate-600 mt-3" data-i="photoReminderText">This box has no shipping label photo. You can take one now or continue without a photo.</p><div class="flex flex-col gap-2 mt-5"><button class="btn primary" onclick="retakeLabel()" data-i="takePhotoNow">📷 Take shipping label photo</button><button class="btn soft" onclick="finishWithoutPhoto()" data-i="skipPhoto">Continue without photo & open next box</button><button class="btn border border-slate-200" onclick="closePhotoReminder()" data-i="cancelAction">Cancel</button></div></div></div>
 <div id="toast" class="fixed bottom-4 left-4 right-4 mx-auto max-w-lg bg-slate-900 text-white p-3 rounded-xl shadow-lg hide" role="status"></div>
 </div>
@@ -242,11 +244,25 @@ const workflowTranslations={
 };
 for(const language of Object.keys(workflowTranslations))Object.assign(dict[language],workflowTranslations[language]);
 
+for(const [locale,labels] of Object.entries({
+ en:{cloudUpload:'Download & upload to cloud',reset:'Delete all records'},
+ zh:{cloudUpload:'下載並上傳至雲端',reset:'刪除全部記錄'},
+ 'zh-CN':{cloudUpload:'下载并上传至云端',reset:'删除全部记录'},
+ de:{cloudUpload:'Herunterladen & in Cloud hochladen',reset:'Alle Einträge löschen'}
+}))Object.assign(dict[locale],labels);
 const $=id=>document.getElementById(id);const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);const key='parcel_receiving_v1';let lang=localStorage.getItem('work_toolkit_language')||'en';if(!dict[lang])lang='en';let state;try{state=JSON.parse(localStorage.getItem(key)||'null')}catch{}if(!state||!Array.isArray(state.boxes))state={boxes:[],current:{id:uid(),sender:'',tracking:'',photoId:'',products:[],createdAt:new Date().toISOString()}};if(!state.current)state.current={id:uid(),sender:'',tracking:'',photoId:'',products:[],createdAt:new Date().toISOString()};if(!Array.isArray(state.archives))state.archives=[];
 if(!state.batch)state.batch={id:uid(),startedAt:new Date().toISOString(),downloads:0,cloudUploaded:false,revision:0,exportRevision:-1};
 function isBatchLocked(){return state.batch?.cloudUploaded===true&&state.batch?.locked===true}
 function denyLocked(){if(isBatchLocked()){notify(tr('lockedNotice'));return true}return false}
-function sessionFilename(){return 'receiving-'+String(state.batch.id).replace(/[^a-zA-Z0-9_-]/g,'')+'.zip'}
+function receivingBatchDate(){
+ const d=new Date(state.batch.startedAt);
+ if(Number.isNaN(d.getTime()))return 'unknown-date';
+ return [String(d.getDate()).padStart(2,'0'),String(d.getMonth()+1).padStart(2,'0'),d.getFullYear()].join('-');
+}
+function sessionFilename(){
+ // Keep the original stable batch ID in the filename for uniqueness and retry safety.
+ return 'receiving-'+receivingBatchDate()+'-'+String(state.batch.id).replace(/[^a-zA-Z0-9_-]/g,'')+'.zip';
+}
 let scanner=null,scanActive=false,db=null;
 function notify(s){$('toast').textContent=s;$('toast').classList.remove('hide');setTimeout(()=>$('toast').classList.add('hide'),3300)}function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function persist(){try{localStorage.setItem(key,JSON.stringify(state))}catch(e){notify('Storage full: export a backup')}}function changeLanguage(l){lang=l;localStorage.setItem('work_toolkit_language',l);$('lang').value=l;document.documentElement.lang=l==='zh'?'zh-TW':l;document.title=dict[l].title;document.querySelectorAll('[data-i]').forEach(e=>e.textContent=dict[l][e.dataset.i]);if(catalogReady)$('productListStatus').textContent=listText('ready')(productCatalog.size);if(senderCatalog.length)$('senderListStatus').textContent=listText('senderReady')(senderCatalog.length);render()}
 function openDB(){return new Promise((resolve,reject)=>{let req=indexedDB.open('parcel_receiving_photos',1);req.onupgradeneeded=()=>req.result.createObjectStore('photos');req.onsuccess=()=>{db=req.result;resolve()};req.onerror=()=>reject(req.error)})}function putPhoto(id,blob){return new Promise((resolve,reject)=>{let tx=db.transaction('photos','readwrite');tx.objectStore('photos').put(blob,id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}function getPhoto(id){return new Promise((resolve,reject)=>{if(!id)return resolve(null);let tx=db.transaction('photos');let req=tx.objectStore('photos').get(id);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error)})}function clearPhotos(){return new Promise(resolve=>{let tx=db.transaction('photos','readwrite');tx.objectStore('photos').clear();tx.oncomplete=resolve;tx.onerror=resolve})}async function showPreview(id,el){let b=await getPhoto(id);if(!b){$(el).classList.add('hide');return}let url=URL.createObjectURL(b);$(el).src=url;$(el).classList.remove('hide');$(el).onload=()=>setTimeout(()=>URL.revokeObjectURL(url),5000)}
@@ -335,7 +351,7 @@ function renderBatch(){
  if(!$('batchTitle'))return;
  const b=state.batch,locked=isBatchLocked();
  const pieces=state.boxes.reduce((a,x)=>a+x.products.reduce((sum,p)=>sum+(Number(p.qty)||0),0),0);
- $('batchTitle').textContent=tr('batchLabel')+' · '+String(b.id).slice(0,14);
+ $('batchTitle').textContent=tr('batchLabel')+' · '+receivingBatchDate();
  $('batchState').textContent=tr(locked?'batchLocked':'batchActive');
  $('batchStats').textContent=state.boxes.length+' '+tr('batchCount')+' · '+pieces+' '+tr('batchPieces');
  $('batchExportStatus').textContent=locked?'✓ '+tr('batchCloud'):tr('batchNoBackup');
