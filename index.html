@@ -28,6 +28,22 @@
 .category-icon-3{background:#dcfce7;color:#059669;}
 .category-icon-4{background:#e0f2fe;color:#0284c7;}
 .category-icon-5{background:#f3e8ff;color:#9333ea;}
+
+/* Clear visual ownership for expanded office categories. */
+#office-staff-section .tool-accordion { --category-accent:#8247ee; --category-soft:#f5efff; --category-line:#c8b2ff; transition:border-color .18s,box-shadow .18s; }
+#office-staff-section .tool-accordion:nth-of-type(2) { --category-accent:#087b28; --category-soft:#eaf8ed; --category-line:#8bd5a0; }
+#office-staff-section .tool-accordion:nth-of-type(3) { --category-accent:#d40511; --category-soft:#fff5c2; --category-line:#ffcc00; }
+/* Category icon colors follow Tmall purple, Dewu green, and DHL yellow/red. */
+#office-staff-section .tool-accordion:nth-of-type(1) .category-icon { background:#eee4ff; color:#8247ee; }
+#office-staff-section .tool-accordion:nth-of-type(2) .category-icon { background:#d9f5df; color:#087b28; }
+#office-staff-section .tool-accordion:nth-of-type(3) .category-icon { background:#ffcc00; color:#d40511; }
+#office-staff-section .tool-accordion:nth-of-type(3)[open] > summary { background:#fff3b0; }
+#office-staff-section .tool-accordion > summary { border-left:4px solid transparent; padding-left:12px; }
+#office-staff-section .tool-accordion[open] { border-color:var(--category-line); box-shadow:0 2px 12px rgba(15,23,42,.06); }
+#office-staff-section .tool-accordion[open] > summary { background:var(--category-soft); border-left-color:var(--category-accent); }
+#office-staff-section .tool-accordion[open] > summary h2 { color:var(--category-accent); }
+#office-staff-section .tool-accordion[open] > .accordion-content { border-left:4px solid var(--category-line); padding-left:8px; background:#fff; }
+#office-staff-section .tool-accordion[open] > .accordion-content > a { border-color:#e2e8f0; }
 </style></head>
 <body class="bg-slate-100 text-slate-800 min-h-screen pb-12">
 <!-- 頂部標題 -->
@@ -273,25 +289,30 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
         try { localStorage.setItem(key, String(section.open)); } catch (_) {}
       });
     });
-    // Remember every nested office tool category independently, too.
-    // Stable keys are shared across all four languages and survive navigation.
+    // Keep just one office category expanded at a time; remember the last selection.
     const toolCategoryPreferences = [
-      ['liwus-toolkit-tmall-expanded', 0],
-      ['liwus-toolkit-dewu-expanded', 1],
-      ['liwus-toolkit-shipping-expanded', 2]
+      'liwus-toolkit-tmall-expanded',
+      'liwus-toolkit-dewu-expanded',
+      'liwus-toolkit-shipping-expanded'
     ];
-    const officeToolCategories = document.querySelectorAll('#office-staff-section .tool-accordion');
-    toolCategoryPreferences.forEach(([key, index]) => {
-      const category = officeToolCategories[index];
-      if (!category) return;
-      try {
-        const saved = localStorage.getItem(key);
-        category.open = saved === 'true'; // First visit: collapsed.
-      } catch (_) {
-        category.open = false;
-      }
+    const officeToolCategories = Array.from(document.querySelectorAll('#office-staff-section .tool-accordion'));
+    let lastOpenCategory = -1;
+    try {
+      lastOpenCategory = toolCategoryPreferences.findIndex(key => localStorage.getItem(key) === 'true');
+    } catch (_) {}
+    officeToolCategories.forEach((category, index) => {
+      category.open = index === lastOpenCategory;
       category.addEventListener('toggle', () => {
-        try { localStorage.setItem(key, String(category.open)); } catch (_) {}
+        if (category.open) {
+          officeToolCategories.forEach((other, otherIndex) => {
+            if (otherIndex !== index && other.open) other.open = false;
+          });
+        }
+        try {
+          toolCategoryPreferences.forEach((key, i) => {
+            localStorage.setItem(key, String(officeToolCategories[i]?.open || false));
+          });
+        } catch (_) {}
       });
     });
 
