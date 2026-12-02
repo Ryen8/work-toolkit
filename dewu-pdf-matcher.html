@@ -28,9 +28,14 @@ function labelSku(items){
   return uniq.length===1?uniq[0]:'';
 }
 async function readPdfFiles(files){let data=[],docs=[];for(const f of files){const bytes=new Uint8Array(await f.arrayBuffer());const pdf=await pdfjsLib.getDocument({data:bytes.slice()}).promise;docs.push({bytes,pdf,name:f.name});for(let n=1;n<=pdf.numPages;n++)data.push({source:docs.length-1,page:n,pdfPage:await pdf.getPage(n),name:f.name})}return{data,docs}}
-async function analyze(){const af=[...$('labelInput').files],bf=[...$('erpInput').files];if(!af.length||!bf.length){status(t('missing'),'error');return}if(!window.pdfjsLib||!window.PDFLib||!window.Tesseract||!window.JSZip||!window.XLSX){status('PDF / OCR / Excel library loading failed. Check internet.','error');return}let worker; $('analyze').disabled=true;$('download').disabled=true;$('rematch').disabled=true;$('results').style.display='none';try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';prog(3,t('processing'));const A=await readPdfFiles(af),B=await readPdfFiles(bf);labelBytes=A.docs;erpBytes=B.docs;labels=[];erps=[];worker=await Tesseract.createWorker('eng');await worker.setParameters({tessedit_char_whitelist:'0123456789 '});const total=A.data.length+B.data.length;let processed=0;
+async function analyze(){const af=[...$('labelInput').files],bf=[...$('erpInput').files];if(!af.length||!bf.length){status(t('missing'),'error');return}if(!window.pdfjsLib||!window.PDFLib||!window.Tesseract||!window.JSZip||!window.XLSX){status('PDF / OCR / Excel library loading failed. Check internet.','error');return}let worker; $('analyze').disabled=true;$('download').disabled=true;$('rematch').disabled=true;$('results').style.display='none';try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';prog(3,t('processing'));const A=await readPdfFiles(af),B=await readPdfFiles(bf);labelBytes=A.docs;erpBytes=B.docs;labels=[];erps=[];$('rows').innerHTML='';worker=await Tesseract.createWorker('eng');await worker.setParameters({tessedit_char_whitelist:'0123456789 '});const total=A.data.length+B.data.length;let processed=0;
 for(const entry of A.data){const items=await pdfText(entry.pdfPage),full=textJoined(items);let lp=parseLP(full);let order=order18(full);if(!order){const h=entry.pdfPage.view[3];order=order18(await ocrRegion(entry.pdfPage,[30,h*.88,Math.min(270,entry.pdfPage.view[2]),h*.99],worker,7))}labels.push({...entry,lp,order,sku:labelSku(items)});prog(5+Math.round(++processed/total*90),`${t('processing')} · ${processed}/${total}`)}
 for(const entry of B.data){const items=await pdfText(entry.pdfPage),full=textJoined(items),wh=(full.match(/WH\s*\/\s*OUT\s*\/\s*\d+/i)||[])[0]?.replace(/\s/g,'')||'';let order=order18(full);if(!order){const h=entry.pdfPage.view[3],w=entry.pdfPage.view[2];const scans=[[35,h*.36,Math.min(290,w*.55),h*.39],[30,h*.355,Math.min(310,w*.6),h*.405]];for(const rect of scans){order=order18(await ocrRegion(entry.pdfPage,rect,worker,7));if(order)break}}erps.push({...entry,wh,order,...productInfo(items)});prog(5+Math.round(++processed/total*90),`${t('processing')} · ${processed}/${total}`)}rematch();$('rematch').disabled=false;prog(100,t('done'))}catch(e){console.error(e);status(t('error')+': '+e.message,'error')}finally{if(worker)await worker.terminate().catch(()=>{});$('analyze').disabled=false}}
+function oneDigitDifference(a,b){
+ if(!/^1\d{17}$/.test(a||'')||!/^1\d{17}$/.test(b||''))return false;
+ let differences=0;for(let i=0;i<18;i++)if(a[i]!==b[i]&&++differences>1)return false;
+ return differences===1;
+}
 function rematch(){
  // Preserve manual edits; never silently overwrite an OCR result with SKU data.
  document.querySelectorAll('[data-edit]').forEach(el=>{const target=el.dataset.kind==='a'?labels:erps;const rec=target[+el.dataset.index];if(rec)rec[el.dataset.edit]=el.value.trim()});
@@ -44,9 +49,9 @@ function rematch(){
    if(bi>=0)used.add(bi);
    pairs.push({ai:i,bi,status:bi>=0?'matched':hits.length>1||(a.order&&(labelGroup.get(a.order)||[]).length>1)?'ambiguous':'unmatched'});
  }
- // A SKU match is permitted only for an unpaired label and ERP page, when
- // at least one order number is missing, neither side has a conflicting order,
- // and the SKU occurs exactly once across all label and ERP pages.
+ // A unique identical SKU can assist when one order is missing, or when both
+ // recognized 18-digit orders differ by exactly one OCR character. Such pairs
+ // remain explicitly marked for manual verification, never as exact matches.
  const skuLabels=new Map(),skuErps=new Map();
  labels.forEach((r,i)=>{const k=normalizeSku(r.sku);if(k){if(!skuLabels.has(k))skuLabels.set(k,[]);skuLabels.get(k).push(i)}});
  erps.forEach((r,i)=>{const k=normalizeSku(r.sku);if(k){if(!skuErps.has(k))skuErps.set(k,[]);skuErps.get(k).push(i)}});
@@ -56,7 +61,7 @@ function rematch(){
    if(!sku||(skuLabels.get(sku)||[]).length!==1||(skuErps.get(sku)||[]).length!==1)continue;
    const bi=skuErps.get(sku)[0],b=erps[bi];
    if(used.has(bi))continue;
-   if(a.order&&b.order)continue; // Two different recognized order numbers must never be overridden.
+   if(a.order&&b.order&&!oneDigitDifference(a.order,b.order))continue; // Only a one-digit OCR discrepancy with unique identical SKU is eligible for manual review.
    if(a.order&&(group.get(a.order)||[]).length)continue;
    if(b.order&&(labelGroup.get(b.order)||[]).length)continue;
    p.bi=bi;p.status='assisted';used.add(bi);
