@@ -64,7 +64,7 @@ function rematch(){
    if(a.order&&b.order&&!oneDigitDifference(a.order,b.order))continue; // Only a one-digit OCR discrepancy with unique identical SKU is eligible for manual review.
    if(a.order&&(group.get(a.order)||[]).length)continue;
    if(b.order&&(labelGroup.get(b.order)||[]).length)continue;
-   p.bi=bi;p.status=verifiedPairs.has(i+':'+bi)?'verified':'assisted';used.add(bi);
+   p.bi=bi;p.status=verifiedPairs.has(p.ai+':'+bi)?'verified':'assisted';used.add(bi);
  }
  for(let i=0;i<erps.length;i++)if(!used.has(i))pairs.push({ai:-1,bi:i,status:'unmatched'});
  pairs.sort((p,q)=>{const a=p.bi>=0?erps[p.bi]:null,b=q.bi>=0?erps[q.bi]:null;
