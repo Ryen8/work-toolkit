@@ -280,6 +280,12 @@ async function warehouseEnsureDevice(){const existing=warehouseDeviceToken();ret
                     <button type="button" onclick="cancelPackingCloudUpload()" class="bg-slate-200 rounded-lg px-4 py-2 text-sm font-bold">取消</button>
                 </div>
             </div>
+            <div class="border border-amber-200 bg-amber-50 rounded-xl p-3 space-y-2" id="packing-recovery-panel">
+                <label for="packing-recovery-file" class="block text-xs font-bold text-amber-900" id="packing-recovery-title">补传之前下载的装箱 Excel / Upload an existing packing Excel</label>
+                <input type="file" id="packing-recovery-file" accept=".xlsx" class="block w-full text-xs bg-white border border-amber-200 p-2 rounded-lg" />
+                <p class="text-xs text-amber-900" id="packing-recovery-help">仅用于补传之前下载的 packing-data-DD-MM-YYYY-NNN.xlsx。请先在云端确认没有同名文件，避免重复。</p>
+                <button type="button" id="packing-recovery-btn" onclick="uploadExistingPackingExcel()" class="w-full bg-amber-600 hover:bg-amber-700 text-white rounded-lg px-3 py-2.5 text-sm font-bold">补传所选 Excel / Upload selected Excel</button>
+            </div>
             <div id="export-cloud-status" class="hidden rounded-lg px-3 py-2 text-xs font-medium" role="status" aria-live="polite"></div>
             <div id="batch-lock-banner" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3 py-3 text-xs font-semibold"></div>
             <button id="clear-records-btn" onclick="clearAllData()" class="w-full bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white py-3 rounded-xl text-sm font-bold transition flex items-center justify-center gap-2" disabled>
@@ -357,6 +363,15 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             else status.textContent = t('尚未載入對照表');
             updateHeaderStats();
             updateCloudLabels();
+            const recoveryText={
+              zh:['補傳之前下載的裝箱 Excel','僅用於補傳 packing-data-DD-MM-YYYY-NNN.xlsx。請先確認雲端沒有同名檔案，避免重複。','補傳所選 Excel'],
+              'zh-CN':['补传之前下载的装箱 Excel','仅用于补传 packing-data-DD-MM-YYYY-NNN.xlsx。请先确认云端没有同名文件，避免重复。','补传所选 Excel'],
+              en:['Upload a previously downloaded packing Excel','Recovery only: packing-data-DD-MM-YYYY-NNN.xlsx. Check Storage for an existing file first to prevent duplicates.','Upload selected Excel'],
+              de:['Bereits heruntergeladene Pack-Excel hochladen','Nur Wiederherstellung: packing-data-DD-MM-YYYY-NNN.xlsx. Zuerst Storage auf Duplikate prüfen.','Ausgewählte Excel hochladen']
+            }[lang];
+            document.getElementById('packing-recovery-title').textContent=recoveryText[0];
+            document.getElementById('packing-recovery-help').textContent=recoveryText[1];
+            document.getElementById('packing-recovery-btn').textContent=recoveryText[2];
         }
 
         const PACK_LABEL = {
@@ -823,7 +838,7 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
                 if(!tryDownloadBackup())return;
                 if(!confirm(batchText('已發起 Excel 下載，但瀏覽器無法確認檔案是否已儲存。請先檢查下載資料夾。確認已取得檔案後，是否仍要刪除全部記錄？','Excel download was started, but the browser cannot verify it was saved. Check your downloads. After confirming the file is available, delete all records?','Excel-Download gestartet, Speichern kann nicht geprüft werden. Downloads kontrollieren. Danach alle Daten löschen?')))return;
             } else if(!uploaded) {
-                if(!confirm(batchText('警告：雲端上傳尚未確認成功！Excel 曾發起下載，但不代表檔案已儲存。請確認本機備份確實存在。仍要刪除全部記錄？','Warning: cloud upload is NOT confirmed. An Excel download was started, but may not have been saved. Verify your local backup. Delete all records anyway?','Warnung: Cloud-Upload NICHT bestätigt. Excel-Download wurde gestartet, aber Speichern ist unbestätigt. Sicherung prüfen. Trotzdem alles löschen?')))return;
+                if(!confirm(batchText('警告：雲端上傳尚未確認成功！Excel 曾發起下載，但不代表檔案已儲存。請確認本機備份確實存在。仍要刪除全部記錄？','WARNING: Cloud upload failed or is unconfirmed. Verify the Excel exists in Downloads AND keep it for recovery. Deleting will remove scan records. Continue?','Warnung: Cloud-Upload NICHT bestätigt. Excel-Download wurde gestartet, aber Speichern ist unbestätigt. Sicherung prüfen. Trotzdem alles löschen?')))return;
             } else {
                 if(!confirm(batchText('雲端已確認上傳成功。確定要刪除本批全部本機記錄？','Cloud upload is confirmed. Delete all local records for this batch?','Cloud-Upload bestätigt. Alle lokalen Daten dieses Vorgangs löschen?')))return;
             }
@@ -1285,13 +1300,60 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
                 const response=await fetch(PACKING_UPLOAD_ENDPOINT,{method:'POST',headers:{'X-Warehouse-Device-Token':deviceToken},body:data,cache:'no-store'});
                 let result={};try{result=await response.json()}catch{}
                 if(response.status===401)warehouseForgetDevice();
-                if(!response.ok||result.success!==true||!result.path)throw Error(result.error||`Upload failed (HTTP ${response.status})`);
+                if(!response.ok||result.success!==true||!result.path)throw Error((result.error||'Upload response was not confirmed')+` (HTTP ${response.status})`);
                 batchMeta.status='uploaded';batchMeta.cloudPath=result.path;
                 batchMeta.uploadedAt=new Date().toISOString();persistBatch();packingPending=null;
                 cloudStatus((CLOUD_TEXT[currentLanguage]||CLOUD_TEXT.zh)[3]);
                 if(isScanning)stopScanner();
             }catch(err){cloudStatus(batchText('本機下載已發起，但雲端上傳失敗；記錄保留，可重新點擊下載並上傳：','Local download started, but cloud upload failed. Records remain available for retry: ','Download gestartet, Cloud-Upload fehlgeschlagen. Daten bleiben für erneuten Versuch erhalten: ')+(err?.message||String(err)),true)}
             finally{cloudUploadBusy=false;updateBatchUI();renderBoxes()}
+        }
+
+        // Recovery upload is intentionally independent of the current scanning batch.
+        // The server assigns a unique Storage path for each package-scanner upload.
+        // Check the admin Storage listing first to avoid uploading an existing file twice.
+        async function uploadExistingPackingExcel(){
+            if(cloudUploadBusy)return;
+            const input=document.getElementById('packing-recovery-file');
+            const file=input.files?.[0];
+            if(!file){cloudStatus(batchText('请先选择要补传的 Excel。','Choose an Excel file to recover.','Bitte eine Excel-Datei auswählen.'),true);return;}
+            if(!/^packing-data-(?:0[1-9]|[12][0-9]|3[01])-(?:0[1-9]|1[0-2])-20\d{2}-\d{3,6}\.xlsx$/i.test(file.name)){
+                cloudStatus('Invalid packing filename: '+file.name,true);return;
+            }
+            if(!file.size||file.size>20*1024*1024){cloudStatus('File must be between 1 byte and 20 MB.',true);return;}
+            try{
+                const workbook=XLSX.read(await file.arrayBuffer(),{type:'array'});
+                const sheet=workbook.Sheets[workbook.SheetNames[0]];
+                const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+                const headers=(rows[0]||[]).map(x=>String(x).trim());
+                if(!headers.some(x=>x.includes('箱号')||x.includes('箱號'))||
+                   !headers.some(x=>x.includes('箱重'))||
+                   !headers.some(x=>x.includes('指定运单号')||x.includes('指定運單號'))||
+                   rows.length<2)throw Error('Missing packing columns or scan records');
+            }catch(e){cloudStatus('Invalid packing Excel: '+(e?.message||String(e)),true);return;}
+            if(!confirm(batchText('请先确认 Supabase Storage 中不存在同名文件。服务器目前不会自动阻止装箱 Excel 重复上传。确定补传 '+file.name+' 吗？',
+                'Confirm this filename is NOT already in Supabase Storage. The server does not prevent duplicate packing uploads. Upload '+file.name+'?',
+                'Prüfen Sie zuerst, dass die Datei noch nicht in Supabase Storage vorhanden ist. Doppeluploads werden nicht verhindert. '+file.name+' hochladen?')))return;
+            const token=await warehouseEnsureDevice();
+            if(!token){cloudStatus('Device authorization required; upload not started.',true);return;}
+            cloudUploadBusy=true;updateBatchUI();
+            const button=document.getElementById('packing-recovery-btn');button.disabled=true;
+            cloudStatus(batchText('正在补传已有 Excel…','Uploading existing Excel…','Vorhandene Excel-Datei wird hochgeladen…'));
+            try{
+                const data=new FormData();
+                data.append('file',file,file.name);
+                data.append('tool','package-scanner');
+                // Fresh recovery ID; never reuse or modify the current scanning batch ID.
+                data.append('batchId',crypto.randomUUID());
+                data.append('fileName',file.name);
+                const response=await fetch(PACKING_UPLOAD_ENDPOINT,{method:'POST',headers:{'X-Warehouse-Device-Token':token},body:data,cache:'no-store'});
+                let result={};try{result=await response.json()}catch{}
+                if(response.status===401)warehouseForgetDevice();
+                if(!response.ok||result.success!==true||!result.path)throw Error((result.error||'No verified storage path')+' (HTTP '+response.status+')');
+                cloudStatus(batchText('补传成功：','Recovery upload succeeded: ','Nachträglicher Upload erfolgreich: ')+file.name+' — '+result.path);
+                input.value='';
+            }catch(e){cloudStatus(batchText('补传未确认成功：','Recovery upload not confirmed: ','Upload nicht bestätigt: ')+(e?.message||String(e))+' — '+batchText('重试前请先在 Storage 检查是否已有同名文件。','Check Storage for the filename before retrying.','Vor erneutem Versuch Storage prüfen.'),true)}
+            finally{cloudUploadBusy=false;button.disabled=false;updateBatchUI();}
         }
 
         function message(zh, en, de) {
