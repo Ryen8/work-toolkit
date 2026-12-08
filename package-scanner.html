@@ -240,7 +240,7 @@ async function warehouseEnsureDevice(){const existing=warehouseDeviceToken();ret
                 <label class="block text-xs font-bold text-slate-700"><i class="fa-solid fa-scale-balanced mr-1"></i>本箱重量確認</label>
                 <label class="block text-[11px] font-semibold text-slate-500">本箱重量 (kg)</label>
                 <div class="relative">
-                    <input type="number" id="current-box-weight" step="0.01" min="0" placeholder="0.00" oninput="updateCurrentBoxMeta()" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 pr-9 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <input type="number" id="current-box-weight" step="0.01" min="0" placeholder="0.00" oninput="updateCurrentBoxMeta()" onchange="renderBoxes()" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 pr-9 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
                     <span class="absolute right-3 top-2.5 text-xs text-slate-400 font-medium">kg</span>
                 </div>
                 <p class="text-[11px] text-slate-500">掃描完成後確認重量，才能封箱並開下一箱；最後一箱可直接下載並上傳。</p>
@@ -537,8 +537,9 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             const currentBox = boxes[activeBoxIndex];
             if (!currentBox) return;
             currentBox.weight = document.getElementById('current-box-weight').value;
+            // Keep the focused weight input mounted while typing (especially
+            // on mobile decimal keyboards). Refresh the box card on change.
             saveState();
-            renderBoxes();
         }
 
         // 箱號直接在分箱清單標題列編輯；失焦/Enter 才儲存，避免輸入時重新繪製造成焦點丟失。
@@ -584,10 +585,25 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             renderBoxes();
         }
 
+        // An unused blank batch may have been created on an earlier day.
+        // Assign its date and daily sequence when the FIRST parcel is scanned,
+        // without changing the identity/date of an already-started batch.
+        function refreshUnusedPackingBatchDate() {
+            if (boxes.some(b => b.items && b.items.length)) return;
+            if (batchMeta.downloadStartedAt || batchMeta.status === 'uploaded') return;
+            const today = packingDayKey(new Date());
+            if (packingDayKey(batchMeta.startedAt) === today) return;
+            batchMeta.startedAt = new Date().toISOString();
+            delete batchMeta.displaySequence;
+            ensurePackingSequence();
+            persistBatch();
+        }
+
         function processBarcode(rawCode) {
             if (!ensureEditable()) return;
             const code = String(rawCode || '').trim();
             if (!code) return;
+            refreshUnusedPackingBatchDate();
 
             const inputEl = document.getElementById('barcode-input');
             inputEl.value = '';
@@ -782,13 +798,17 @@ function toSimplified(text) { let s = Array.from(String(text), c => ZH_CN_CHAR_M
             // Detach the editor before replacing cards; otherwise innerHTML
             // would destroy it after the first render.
             const retainedWeightPanel=document.getElementById('active-box-weight-panel');
+            const retainedNextBoxButton=document.getElementById('next-box-btn');
+            // Both controls must survive the card redraw; otherwise the
+            // button falls below older boxes and the input loses focus.
             if(retainedWeightPanel)retainedWeightPanel.remove();
+            if(retainedNextBoxButton)retainedNextBoxButton.remove();
             container.innerHTML = html;
-            // Place weight editor immediately after the active box, even when
-            // older boxes are listed below it. Moving preserves input state.
-            const weightPanel=retainedWeightPanel;
             const activeCard=container.children[boxes.length-1-activeBoxIndex];
-            if(weightPanel && activeCard)activeCard.insertAdjacentElement('afterend',weightPanel);
+            if(activeCard && retainedWeightPanel){
+                activeCard.insertAdjacentElement('afterend',retainedWeightPanel);
+                if(retainedNextBoxButton)retainedWeightPanel.insertAdjacentElement('afterend',retainedNextBoxButton);
+            }
             translatePage(container);
             updateBatchUI();
         }
